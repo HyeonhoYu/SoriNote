@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoriNote 소리노트</title>
+<meta name="description" content="Live bilingual captions and AI meeting notes in the browser, powered by your own Gemini API key.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/*
+VOICE: calm working tool, like a broadcast captioner's desk
+IDEA: a live caption strip running under a ruled transcript, with notes pinned beside it
+PICTURE: the transcript and live caption bar themselves, plus a sound-wave mark
+COLOUR and TYPE: white sheets on a cool grey ground, ink, one hot "live" coral, blue for translations; IBM Plex Sans KR
+LAYOUT: control bar on top, transcript left, notes right; tabs below 900px
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#EEF0F3,#0D1015);--card:light-dark(#FFFFFF,#161A21);--ink:light-dark(#12151B,#E9EBEF);
+--mute:light-dark(#5B6270,#9BA2AF);--line:light-dark(#E2E5EA,#272C36);--soft:light-dark(#F6F7F9,#1C2129);
+--live:#FF5A36;--tr:light-dark(#1F4FD8,#93B2FF);--mic:light-dark(#0B8A7B,#3CC9B5);--tab:light-dark(#B86E00,#F2AE45);--file:light-dark(#6B5B95,#B3A4E0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--tr);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:10px max(2vw,14px);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand b{font-size:19px;letter-spacing:-.01em}.brand small{color:var(--mute);font-size:13px}
+.hbtn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 13px;min-height:40px;display:inline-flex;align-items:center;gap:7px}
+.hbtn:hover{border-color:var(--mute)}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 max(2vw,14px) 10px}
+.src{display:inline-flex;align-items:center;gap:9px;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px 8px 12px;min-height:44px;font-weight:600}
+.src .dot{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.src.on{border-color:var(--live);color:var(--live)}
+.src.on .dot{background:var(--live);box-shadow:0 0 0 0 rgba(255,90,54,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(255,90,54,0)}100%{box-shadow:0 0 0 0 rgba(255,90,54,0)}}
+.meter{width:46px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;width:0;background:currentColor;transition:width .08s}
+.title{flex:1 1 220px;border:0;border-bottom:1.5px dashed var(--line);background:transparent;padding:6px 2px;font-size:17px;font-weight:600}
+.title:focus{outline:0;border-bottom-color:var(--tr)}
+.status{color:var(--mute);font-size:13px;white-space:nowrap}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;padding:0 max(2vw,14px) 12px;min-height:0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ph h2{font-size:15px;margin:0 auto 0 0}
+.search{flex:1 1 160px;max-width:260px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:7px 10px;font-size:16px}
+.sbtn{border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:6px 11px;min-height:36px;font-size:14px}
+.sbtn:hover{border-color:var(--mute)}.sbtn.pri{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.scroll{flex:1;overflow:auto;padding:6px 0}
+.ln{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:9px 14px;border-bottom:1px solid var(--line);align-items:start}
+.ln.play{background:color-mix(in srgb,var(--tr) 9%,transparent)}
+.ln.flash{animation:flash 1.6s}@keyframes flash{0%,40%{background:color-mix(in srgb,var(--live) 18%,transparent)}}
+.tm{border:0;background:none;padding:2px 0;color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap}
+.tm:hover{color:var(--tr)}
+.chip{display:inline-block;font-size:11.5px;font-weight:600;border-radius:5px;padding:0 6px;margin-top:3px;border:1px solid currentColor}
+.chip.mic{color:var(--mic)}.chip.tab{color:var(--tab)}.chip.file{color:var(--file)}
+.meta{display:flex;flex-direction:column;gap:2px}
+.o{margin:0;font-size:15.5px}.o[contenteditable=true]{background:var(--soft);outline:1.5px solid var(--tr);border-radius:4px;padding:2px 4px}
+.t{margin:2px 0 0;color:var(--tr);font-size:15px}
+.pend{color:var(--mute);font-style:italic}
+.err{color:var(--live);font-size:13px}
+.lact{display:flex;gap:2px;opacity:.35}.ln:hover .lact,.ln:focus-within .lact{opacity:1}
+.ib{border:0;background:none;border-radius:7px;width:32px;height:32px;display:grid;place-items:center;color:var(--mute)}
+.ib:hover{background:var(--soft);color:var(--ink)}
+mark{background:color-mix(in srgb,var(--live) 30%,transparent);color:inherit;border-radius:2px}
+.cap{border-top:1px solid var(--line);padding:12px 16px 14px;background:var(--soft);min-height:92px;display:flex;gap:12px;align-items:flex-end}
+.cap .cx{flex:1}
+.cap .co{color:var(--mute);font-size:14px;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cap .ct{font-size:20px;font-weight:600;margin:2px 0 0;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cap .hear{color:var(--live);font-size:13px;font-weight:600;visibility:hidden}.cap .hear.on{visibility:visible}
+.notes{padding:4px 16px 16px}
+.notes h3{font-size:13px;color:var(--mute);font-weight:600;margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.notes p,.notes li{margin:4px 0}.notes ul{padding-left:18px;margin:4px 0}
+.notes .topic{font-weight:600;margin-top:10px}
+.ref{border:0;background:var(--soft);color:var(--tr);border-radius:5px;font-size:11.5px;padding:1px 5px;margin-left:3px;font-variant-numeric:tabular-nums}
+.ref:hover{background:color-mix(in srgb,var(--tr) 15%,transparent)}
+.who{color:var(--mute);font-size:13px}
+.sug{color:var(--mute);font-size:12px;border:1px dashed var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+.debate{border-left:3px solid var(--line);padding:2px 0 2px 10px;margin:8px 0}
+.debate .cn{color:var(--mute)}
+.empty{padding:22px 18px;color:var(--mute)}
+.empty h4{color:var(--ink);font-size:17px;margin:0 0 10px}
+.empty ol{padding-left:20px;margin:0}.empty li{margin:6px 0}
+.empty a{color:var(--tr)}
+.wave{display:flex;gap:4px;align-items:center;height:44px;margin:4px 0 14px}
+.wave i{width:6px;border-radius:3px;background:var(--live);opacity:.85;animation:wv 1.2s ease-in-out infinite}
+@keyframes wv{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.foot{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}
+.small{font-size:12.5px;color:var(--mute)}
+footer{padding:4px max(2vw,14px) 12px;font-size:12.5px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap}
+footer a{color:inherit}
+.tabs{display:none}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:0;width:min(560px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(10,12,16,.45)}
+.dh{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}.dh h3{margin:0 auto 0 0;font-size:17px}
+.db{padding:14px 18px;overflow:auto;max-height:70vh}
+.fld{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.fld label{font-weight:600;font-size:14px}
+.fld input[type=text],.fld input[type=password],.fld select,.fld textarea{border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:9px 11px;font-size:16px;width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.rec{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rec .rt{flex:1}.rec .rt b{display:block}.rec .rt span{color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;display:none;gap:12px;align-items:center;z-index:50;max-width:92vw;font-size:14px}
+#toast button{background:none;border:1px solid currentColor;border-radius:8px;padding:3px 9px;color:inherit}
+#big{position:fixed;inset:0;background:#0B0D11;color:#fff;display:none;flex-direction:column;justify-content:flex-end;padding:6vh 6vw;z-index:40}
+#big.on{display:flex}
+#big .bo{color:#A8AFBC;font-size:clamp(20px,3vw,34px);margin:0}
+#big .bt{font-size:clamp(30px,5.2vw,64px);font-weight:700;line-height:1.25;margin:10px 0 0}
+#big .bx{position:absolute;top:18px;right:18px;background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:10px;padding:10px 14px}
+.spk{border:0;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);font-weight:600;font-size:12px;border-radius:5px;padding:1px 7px;margin-top:4px;text-align:left;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spk:hover{background:color-mix(in srgb,var(--c) 26%,transparent)}
+.lg{display:inline-block;font-size:10.5px;font-weight:700;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-right:6px;vertical-align:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:14px;cursor:pointer}
+.chips label:has(input:checked){border-color:var(--tr);color:var(--tr);background:color-mix(in srgb,var(--tr) 8%,transparent)}
+.chips input{margin:0}
+.people{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cap .ct2{color:var(--tr);font-size:15px;margin:2px 0 0}
+#big .bt2{font-size:clamp(20px,3.2vw,40px);color:#93B2FF;margin:8px 0 0;line-height:1.3}
+#big .bs{color:#F2AE45;font-size:clamp(16px,2vw,24px);font-weight:600;margin:0 0 6px}
+@media(max-width:900px){
+ main{grid-template-columns:minmax(0,1fr)}
+ .tabs{display:flex;gap:6px;padding:0 max(2vw,14px) 8px}
+ .tabs button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:40px;font-weight:600}
+ .tabs button[aria-selected=true]{background:var(--ink);color:var(--card)}
+ main[data-view=notes] #pT,main[data-view=lines] #pN{display:none}
+ main{min-height:70vh}
+}
+@media(max-width:600px){#selLang{max-width:84px}.brand small{display:none}.hbtn span{display:none}.hbtn{padding:8px 10px}header{flex-wrap:nowrap;gap:6px}.src{padding:7px 12px 7px 10px;font-size:14px;gap:7px}.meter{width:26px}.cap .ct{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="4" width="36" height="28" rx="9" fill="#12151B"/><path d="M12 32l-2 6 8-6z" fill="#12151B"/><g fill="#FF5A36"><rect x="10" y="15" width="3" height="6" rx="1.5"/><rect x="15.5" y="11" width="3" height="14" rx="1.5"/><rect x="21" y="13" width="3" height="10" rx="1.5"/></g><rect x="26.5" y="16" width="3" height="4" rx="1.5" fill="#93B2FF"/></svg>
+    <b>SoriNote</b><small data-t="tagline"></small>
+  </div>
+  <button class="hbtn" id="bRecs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-t="records"></span></button>
+  <button class="hbtn" id="bImport"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-t="import"></span></button>
+  <button class="hbtn" id="bSet"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="settings"></span></button>
+  <select class="hbtn" id="selLang" aria-label="Language"><option value="ko">한국어</option><option value="en">English</option><option value="es">Español</option><option value="ja">日本語</option><option value="zh">中文</option></select>
+  <input type="file" id="fileIn" accept="audio/*,video/*" hidden>
+</header>
+
+<div class="bar">
+  <button class="src" id="sMic" style="--c:var(--mic)"><span class="dot"></span><span data-t="mic"></span><span class="meter" style="color:var(--mic)"><i></i></span></button>
+  <button class="src" id="sTab"><span class="dot"></span><span data-t="tab"></span><span class="meter" style="color:var(--tab)"><i></i></span></button>
+  <input class="title" id="title" data-tp="titlePh" aria-label="title">
+  <span class="status" id="status"></span>
+  <button class="sbtn" id="bNew" data-t="newSess"></button>
+</div>
+
+<div class="tabs" role="tablist"><button id="tvL" aria-selected="true" data-t="tabLines"></button><button id="tvN" aria-selected="false" data-t="tabNotes"></button></div>
+
+<main id="main" data-view="lines">
+  <section class="panel" id="pT">
+    <div class="ph">
+      <h2 data-t="transcript"></h2>
+      <input class="search" id="q" type="search" data-tp="searchPh">
+      <button class="sbtn" id="bFix" data-t="fixWords"></button>
+    </div>
+    <div class="scroll" id="lines"></div>
+    <div class="cap">
+      <div class="cx"><span class="hear" id="hear" data-t="hearing"></span><p class="co" id="capO"></p><p class="ct" id="capT"></p><p class="ct2" id="capT2"></p></div>
+      <button class="sbtn" id="bBig" data-t="bigCap"></button>
+    </div>
+  </section>
+  <section class="panel" id="pN">
+    <div class="ph"><h2 data-t="notes"></h2><span class="small" id="nUpd"></span><button class="sbtn pri" id="bNotes" data-t="notesNow"></button></div>
+    <div class="scroll"><div class="notes" id="notes"></div></div>
+    <div class="foot">
+      <button class="sbtn" id="eMd">Markdown</button><button class="sbtn" id="eSrt">SRT</button><button class="sbtn" id="eTxt">TXT</button><button class="sbtn" id="eCopy" data-t="copyMd"></button>
+    </div>
+  </section>
+</main>
+<footer><span data-t="privacy"></span><span data-t="credit"></span><a href="https://buymeacoffee.com/henryyu" target="_blank" rel="noopener">Buy me a coffee</a></footer>
+
+<div id="big"><button class="bx" id="bigX" data-t="close"></button><p class="bs" id="bigS"></p><p class="bo" id="bigO"></p><p class="bt" id="bigT"></p><div id="bigT2"></div></div>
+<div id="toast"><span id="toastM"></span><button id="toastA" hidden></button></div>
+
+<dialog id="dSet">
+  <div class="dh"><h3 data-t="settings"></h3><button class="ib" data-close aria-label="close">✕</button></div>
+  <div class="db">
+    <div class="fld"><label for="fKey" data-t="keyLbl"></label>
+      <div class="row"><input id="fKey" type="password" autocomplete="off" placeholder="AIza..."><button class="sbtn pri" id="bCheck" style="flex:0 0 auto" data-t="checkKey"></button></div>
+      <span class="small" id="keyMsg"></span>
+      <label class="chk"><input type="checkbox" id="fSave"><span data-t="saveKey"></span></label>
+      <span class="small"><span data-t="getKey"></span> <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--tr)">aistudio.google.com/apikey</a></span>
+    </div>
+    <div class="row">
+      <div class="fld"><label for="fModel" data-t="modelLbl"></label><select id="fModel"></select></div>
+      <div class="fld"><label for="fNModel" data-t="nModelLbl"></label><select id="fNModel"></select></div>
+    </div>
+    <div class="row">
+      <div class="fld"><label for="fTarget" data-t="targetLbl"></label><select id="fTarget"></select></div>
+      <div class="fld"><label for="fSecond" data-t="secondLbl"></label><select id="fSecond"></select></div>
+    </div>
+    <div class="fld"><label data-t="extraLbl"></label><div class="chips" id="fExtra"></div><span class="small" data-t="extraHelp"></span></div>
+    <div class="fld"><label class="chk"><input type="checkbox" id="fDia"><span data-t="diaLbl"></span></label><span class="small" data-t="diaHelp"></span></div>
+    <div class="fld"><label for="fVocab" data-t="vocabLbl"></label><textarea id="fVocab" rows="3" data-tp="vocabPh"></textarea></div>
+    <div class="fld"><label for="fInt" data-t="intLbl"></label><select id="fInt"><option value="30">30s</option><option value="45">45s</option><option value="60">60s</option><option value="120">120s</option><option value="0" data-t="off"></option></select></div>
+    <p class="small" data-t="privacyLong"></p>
+  </div>
+</dialog>
+
+<dialog id="dRecs">
+  <div class="dh"><h3 data-t="records"></h3><button class="ib" data-close aria-label="close">✕</button></div>
+  <div class="db" id="recList"></div>
+</dialog>
+
+<dialog id="dFix">
+  <div class="dh"><h3 data-t="fixWords"></h3><button class="ib" data-close aria-label="close">✕</button></div>
+  <div class="db">
+    <p class="small" data-t="fixHelp"></p>
+    <div class="row"><div class="fld"><label for="fFrom" data-t="fixFrom"></label><input id="fFrom" type="text"></div><div class="fld"><label for="fTo" data-t="fixTo"></label><input id="fTo" type="text"></div></div>
+    <label class="chk"><input type="checkbox" id="fAddV" checked><span data-t="fixAdd"></span></label>
+    <div class="row" style="margin-top:14px"><span></span><button class="sbtn pri" id="bFixGo" style="flex:0 0 auto" data-t="fixGo"></button></div>
+  </div>
+</dialog>
+
+<dialog id="dSpk">
+  <div class="dh"><h3 data-t="spkEdit"></h3><button class="ib" data-close aria-label="close">✕</button></div>
+  <div class="db">
+    <div class="fld"><label for="fSpkName" data-t="spkName"></label><input id="fSpkName" type="text"></div>
+    <div class="fld"><label for="fSpkMerge" data-t="spkMerge"></label><select id="fSpkMerge"></select></div>
+    <div class="row" style="margin-top:6px"><span></span><button class="sbtn pri" id="bSpkGo" style="flex:0 0 auto" data-t="apply"></button></div>
+  </div>
+</dialog>
+
+<script>
+{
+const T={
+ko:{tagline:'실시간 자막과 AI 회의록',records:'기록',import:'파일 가져오기',settings:'설정',mic:'마이크 (현장)',tab:'탭 소리 (온라인)',titlePh:'회의 제목',newSess:'새 기록',tabLines:'자막 기록',tabNotes:'회의록',transcript:'이중 언어 기록',searchPh:'기록 검색',fixWords:'잘못 들은 단어 고치기',hearing:'듣는 중',bigCap:'크게 보기',notes:'실시간 회의록',notesNow:'지금 정리',copyMd:'회의록 복사',privacy:'키와 기록은 이 브라우저에만 저장되고, 소리와 텍스트는 Google Gemini로만 전송됩니다.',credit:'Cicada(wquguru, Apache-2.0)의 설계에서 영감을 받았습니다.',close:'닫기 (Esc)',keyLbl:'Gemini API 키',checkKey:'키 확인',saveKey:'이 브라우저에 키 저장 (공용 컴퓨터에서는 끄세요)',getKey:'키 받기:',modelLbl:'받아쓰기·번역·화자 모델',nModelLbl:'회의록 모델',targetLbl:'주 번역 언어 (회의록도 이 언어)',secondLbl:'주 번역 언어로 말할 때 번역할 언어',extraLbl:'함께 번역할 언어 (최대 3개)',extraHelp:'고른 언어마다 번역 줄이 하나씩 더 붙습니다. 한 교실에 여러 언어 학생이 있을 때 쓰세요.',diaLbl:'화자 구분',diaHelp:'Gemini가 목소리를 비교해 누가 말했는지 붙입니다. 몇 문장마다 요청이 한 번 더 갑니다.',vocabLbl:'단어 목록',vocabPh:'자주 나오는 이름과 용어를 쉼표나 줄바꿈으로 (예: Ball State, EDTE 250, Dr. Cline)',intLbl:'회의록 자동 정리 간격',off:'끄기',privacyLong:'녹음은 말이 멈출 때마다 짧은 구간으로 나뉘어 Gemini로 전송되고, 받아쓰기와 번역이 함께 돌아옵니다. 원본 녹음 조각은 문장을 클릭해 다시 들을 수 있도록 이 브라우저(IndexedDB)에만 보관됩니다.',fixHelp:'기록 전체에서 같은 단어를 한 번에 바꿉니다. 단어 목록에 추가하면 다음 받아쓰기부터 바르게 씁니다.',fixFrom:'잘못 들린 말',fixTo:'바른 말',fixAdd:'단어 목록에도 추가',fixGo:'모두 고치기',
+needKey:'먼저 설정에서 Gemini API 키를 넣어 주세요.',noTabAudio:'소리가 없습니다. 공유 창에서 탭을 고르고 "탭 오디오도 공유"를 켜 주세요.',permDenied:'권한이 거부되었거나 취소되었습니다.',noDisplay:'이 브라우저는 탭 소리 듣기를 지원하지 않습니다. 데스크톱 Chrome이나 Edge를 써 주세요.',idle:'대기 중',listening:'듣는 중',queue:'받아쓰기 대기',pending:'받아쓰는 중...',failed:'받아쓰기 실패',retry:'다시 시도',edit:'수정',play:'다시 듣기',del:'삭제',stopFirst:'먼저 듣기를 멈춰 주세요.',checking:'확인 중...',keyOk:'키 확인 완료. 모델 {n}개를 불러왔습니다.',keyBad:'키가 올바르지 않거나 권한이 없습니다',netErr:'연결 오류',notesEmpty:'말이 쌓이면 요약, 안건, 결론, 할 일, 논점이 여기에 자동으로 정리됩니다.',summary:'요약',topics:'안건별 요점',decisions:'결론',actions:'할 일',debates:'논점과 반론',glossary:'인명·용어',people:'화자',suggested:'제안',updated:'{t} 업데이트',updating:'정리 중...',fixed:'{n}곳을 고쳤습니다.',undo:'되돌리기',copied:'복사했습니다.',noRec:'저장된 기록이 없습니다.',open:'열기',confirmDel:'정말 삭제',lines:'문장',decoding:'파일을 읽는 중...',fileSeg:'{n}개 구간을 받아쓰는 중',fileFail:'이 파일을 읽을 수 없습니다.',rateLimit:'요청이 많아 잠시 기다리는 중...',spkN:'화자 {n}',spkEdit:'화자 이름 바꾸기',spkName:'이름',spkMerge:'다른 화자와 합치기',spkNoMerge:'합치지 않음',apply:'적용',diarizing:'화자 구분 중...',
+emptyH:'세 단계면 시작할 수 있어요',e1:'<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료 Gemini API 키를 받습니다.',e2:'오른쪽 위 <b>설정</b>에 붙여넣고 <b>키 확인</b>을 누릅니다.',e3:'<b>마이크 (현장)</b>나 <b>탭 소리 (온라인)</b>를 누르면 바로 자막이 시작됩니다. 둘 다 켜면 하이브리드 회의도 한 기록에 남습니다.',readyH:'준비 완료',r1:'<b>마이크 (현장)</b>: 강의실, 대면 회의, 내 목소리.',r2:'<b>탭 소리 (온라인)</b>: Zoom 웹, Google Meet, YouTube 등 Chrome 탭. 공유 창에서 "탭 오디오도 공유"를 꼭 켜세요.',r3:'둘 다 켤 때는 이어폰을 쓰면 소리가 두 번 기록되지 않습니다.',r4:'녹음이나 동영상 파일은 <b>파일 가져오기</b>로 변환할 수 있습니다.',untitled:'제목 없는 기록',online:'온라인',onsite:'현장',file:'파일'},
+en:{tagline:'Live captions and AI meeting notes',records:'Records',import:'Import file',settings:'Settings',mic:'Mic (Room)',tab:'Tab audio (Online)',titlePh:'Meeting title',newSess:'New record',tabLines:'Captions',tabNotes:'Notes',transcript:'Bilingual record',searchPh:'Search record',fixWords:'Fix misheard words',hearing:'Listening',bigCap:'Big captions',notes:'Live meeting notes',notesNow:'Update now',copyMd:'Copy notes',privacy:'Your key and records stay in this browser; audio and text go only to Google Gemini.',credit:'Inspired by the design of Cicada (wquguru, Apache-2.0).',close:'Close (Esc)',keyLbl:'Gemini API key',checkKey:'Check key',saveKey:'Remember key in this browser (turn off on shared computers)',getKey:'Get a key:',modelLbl:'Transcription, translation and speaker model',nModelLbl:'Notes model',targetLbl:'Main translation language (notes use it too)',secondLbl:'Translate into this when speech is already in the main language',extraLbl:'Also translate into (up to 3)',extraHelp:'Each language adds one more translation line. Useful for classes with students who speak different languages.',diaLbl:'Speaker labels',diaHelp:'Gemini compares voices and labels who spoke. Adds one extra request every few lines.',vocabLbl:'Vocabulary',vocabPh:'Names and terms that come up often, separated by commas or lines (e.g. Ball State, EDTE 250, Dr. Cline)',intLbl:'Auto-update notes every',off:'Off',privacyLong:'Audio is cut into short clips at each pause and sent to Gemini, which returns the transcript and translation together. The clips stay only in this browser (IndexedDB) so you can click a line to replay it.',fixHelp:'Replace a word everywhere in this record. Adding it to the vocabulary makes future transcripts spell it right.',fixFrom:'Misheard as',fixTo:'Correct word',fixAdd:'Also add to vocabulary',fixGo:'Fix all',
+needKey:'Add your Gemini API key in Settings first.',noTabAudio:'No audio. In the share dialog, pick a tab and turn on "Also share tab audio".',permDenied:'Permission was denied or cancelled.',noDisplay:'This browser cannot capture tab audio. Use desktop Chrome or Edge.',idle:'Idle',listening:'Listening',queue:'Queued',pending:'Transcribing...',failed:'Transcription failed',retry:'Retry',edit:'Edit',play:'Replay',del:'Delete',stopFirst:'Stop listening first.',checking:'Checking...',keyOk:'Key works. Loaded {n} models.',keyBad:'The key is invalid or lacks access',netErr:'Connection error',notesEmpty:'As people talk, a summary, topics, decisions, action items and arguments appear here.',summary:'Summary',topics:'Topics',decisions:'Decisions',actions:'Action items',debates:'Arguments and counterpoints',glossary:'Names and terms',people:'Speakers',suggested:'suggested',updated:'Updated {t}',updating:'Updating...',fixed:'Fixed {n} places.',undo:'Undo',copied:'Copied.',noRec:'No saved records yet.',open:'Open',confirmDel:'Really delete',lines:'lines',decoding:'Reading file...',fileSeg:'Transcribing {n} clips',fileFail:'This file could not be read.',rateLimit:'Rate limited, waiting...',spkN:'Speaker {n}',spkEdit:'Rename speaker',spkName:'Name',spkMerge:'Merge into another speaker',spkNoMerge:'Do not merge',apply:'Apply',diarizing:'Labeling speakers...',
+emptyH:'Three steps to start',e1:'Get a free Gemini API key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.',e2:'Paste it in <b>Settings</b> (top right) and press <b>Check key</b>.',e3:'Press <b>Mic (Room)</b> or <b>Tab audio (Online)</b> and captions start. Turn on both for hybrid meetings in one record.',readyH:'Ready',r1:'<b>Mic (Room)</b>: classrooms, in-person meetings, your own voice.',r2:'<b>Tab audio (Online)</b>: Zoom on the web, Google Meet, YouTube and other Chrome tabs. Turn on "Also share tab audio" in the share dialog.',r3:'With both on, wear earphones so nothing is recorded twice.',r4:'Turn recordings or videos into records with <b>Import file</b>.',untitled:'Untitled record',online:'Online',onsite:'Room',file:'File'},
+es:{tagline:'Subtítulos en vivo y actas con IA',records:'Registros',import:'Importar archivo',settings:'Ajustes',mic:'Micrófono (Sala)',tab:'Audio de pestaña (En línea)',titlePh:'Título de la reunión',newSess:'Nuevo registro',tabLines:'Subtítulos',tabNotes:'Acta',transcript:'Registro bilingüe',searchPh:'Buscar en el registro',fixWords:'Corregir palabras mal oídas',hearing:'Escuchando',bigCap:'Subtítulos grandes',notes:'Acta en vivo',notesNow:'Actualizar ahora',copyMd:'Copiar acta',privacy:'Tu clave y tus registros se quedan en este navegador; el audio y el texto solo se envían a Google Gemini.',credit:'Inspirado en el diseño de Cicada (wquguru, Apache-2.0).',close:'Cerrar (Esc)',keyLbl:'Clave de API de Gemini',checkKey:'Comprobar clave',saveKey:'Recordar la clave en este navegador (desactívalo en equipos compartidos)',getKey:'Obtener una clave:',modelLbl:'Modelo de transcripción, traducción y hablantes',nModelLbl:'Modelo del acta',targetLbl:'Idioma principal de traducción (también del acta)',secondLbl:'Traducir a este idioma cuando ya se hable el principal',extraLbl:'Traducir también a (hasta 3)',extraHelp:'Cada idioma añade una línea de traducción. Útil en clases con estudiantes de varios idiomas.',diaLbl:'Identificar hablantes',diaHelp:'Gemini compara las voces e indica quién habló. Añade una solicitud cada pocas frases.',vocabLbl:'Vocabulario',vocabPh:'Nombres y términos frecuentes, separados por comas o líneas (p. ej. Ball State, EDTE 250, Dr. Cline)',intLbl:'Actualizar el acta cada',off:'Nunca',privacyLong:'El audio se corta en fragmentos breves en cada pausa y se envía a Gemini, que devuelve la transcripción y la traducción juntas. Los fragmentos se guardan solo en este navegador (IndexedDB) para poder volver a escucharlos.',fixHelp:'Reemplaza una palabra en todo el registro. Si la añades al vocabulario, se escribirá bien en adelante.',fixFrom:'Se oyó como',fixTo:'Palabra correcta',fixAdd:'Añadir también al vocabulario',fixGo:'Corregir todo',
+needKey:'Primero añade tu clave de Gemini en Ajustes.',noTabAudio:'No hay audio. En el diálogo de compartir, elige una pestaña y activa "Compartir también el audio de la pestaña".',permDenied:'Permiso denegado o cancelado.',noDisplay:'Este navegador no puede capturar el audio de pestañas. Usa Chrome o Edge de escritorio.',idle:'En espera',listening:'Escuchando',queue:'En cola',pending:'Transcribiendo...',failed:'Error de transcripción',retry:'Reintentar',edit:'Editar',play:'Volver a escuchar',del:'Eliminar',stopFirst:'Primero deja de escuchar.',checking:'Comprobando...',keyOk:'La clave funciona. Se cargaron {n} modelos.',keyBad:'La clave no es válida o no tiene acceso',netErr:'Error de conexión',notesEmpty:'A medida que se hable, aquí aparecerán el resumen, los temas, las decisiones, las tareas y los argumentos.',summary:'Resumen',topics:'Temas',decisions:'Decisiones',actions:'Tareas',debates:'Argumentos y contraargumentos',glossary:'Nombres y términos',people:'Hablantes',suggested:'sugerido',updated:'Actualizado {t}',updating:'Actualizando...',fixed:'Se corrigieron {n} lugares.',undo:'Deshacer',copied:'Copiado.',noRec:'Aún no hay registros guardados.',open:'Abrir',confirmDel:'¿Eliminar de verdad?',lines:'frases',decoding:'Leyendo archivo...',fileSeg:'Transcribiendo {n} fragmentos',fileFail:'No se pudo leer este archivo.',rateLimit:'Demasiadas solicitudes, esperando...',spkN:'Hablante {n}',spkEdit:'Renombrar hablante',spkName:'Nombre',spkMerge:'Unir con otro hablante',spkNoMerge:'No unir',apply:'Aplicar',diarizing:'Identificando hablantes...',
+emptyH:'Empieza en tres pasos',e1:'Consigue una clave gratuita de Gemini en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.',e2:'Pégala en <b>Ajustes</b> (arriba a la derecha) y pulsa <b>Comprobar clave</b>.',e3:'Pulsa <b>Micrófono (Sala)</b> o <b>Audio de pestaña (En línea)</b> y empezarán los subtítulos. Activa ambos para reuniones híbridas.',readyH:'Todo listo',r1:'<b>Micrófono (Sala)</b>: aulas, reuniones presenciales, tu propia voz.',r2:'<b>Audio de pestaña (En línea)</b>: Zoom web, Google Meet, YouTube y otras pestañas de Chrome. Activa "Compartir también el audio de la pestaña".',r3:'Con ambos activos, usa auriculares para que nada se grabe dos veces.',r4:'Convierte grabaciones o videos con <b>Importar archivo</b>.',untitled:'Registro sin título',online:'En línea',onsite:'Sala',file:'Archivo'},
+ja:{tagline:'リアルタイム字幕とAI議事録',records:'記録',import:'ファイルを読み込む',settings:'設定',mic:'マイク (会場)',tab:'タブの音声 (オンライン)',titlePh:'会議のタイトル',newSess:'新しい記録',tabLines:'字幕',tabNotes:'議事録',transcript:'二言語の記録',searchPh:'記録を検索',fixWords:'聞き間違いを直す',hearing:'聞き取り中',bigCap:'大きく表示',notes:'リアルタイム議事録',notesNow:'今すぐ整理',copyMd:'議事録をコピー',privacy:'キーと記録はこのブラウザだけに保存され、音声とテキストは Google Gemini にのみ送信されます。',credit:'Cicada (wquguru, Apache-2.0) の設計に着想を得ています。',close:'閉じる (Esc)',keyLbl:'Gemini API キー',checkKey:'キーを確認',saveKey:'このブラウザにキーを保存 (共用PCではオフに)',getKey:'キーの取得:',modelLbl:'文字起こし・翻訳・話者のモデル',nModelLbl:'議事録のモデル',targetLbl:'主な翻訳先 (議事録もこの言語)',secondLbl:'主な翻訳先の言語で話されたときの翻訳先',extraLbl:'同時に翻訳する言語 (最大3つ)',extraHelp:'言語ごとに翻訳の行が1つ増えます。いろいろな言語の学生がいる授業に便利です。',diaLbl:'話者の区別',diaHelp:'Gemini が声を比べて誰が話したかを付けます。数文ごとにリクエストが1回増えます。',vocabLbl:'単語リスト',vocabPh:'よく出る名前や用語をカンマか改行で区切って (例: Ball State, EDTE 250, Dr. Cline)',intLbl:'議事録の自動整理の間隔',off:'オフ',privacyLong:'音声は間ができるたびに短く区切られて Gemini に送られ、文字起こしと翻訳が一緒に返ってきます。音声の断片は、文をクリックして聞き直せるよう、このブラウザ (IndexedDB) だけに保存されます。',fixHelp:'記録全体で同じ単語を一度に置き換えます。単語リストに加えると、次から正しく書き取ります。',fixFrom:'聞き間違えた語',fixTo:'正しい語',fixAdd:'単語リストにも追加',fixGo:'すべて直す',
+needKey:'まず設定で Gemini API キーを入れてください。',noTabAudio:'音声がありません。共有画面でタブを選び、「タブの音声も共有する」をオンにしてください。',permDenied:'許可が拒否されたか、キャンセルされました。',noDisplay:'このブラウザはタブの音声を取得できません。デスクトップ版の Chrome か Edge を使ってください。',idle:'待機中',listening:'聞き取り中',queue:'待ち',pending:'文字起こし中...',failed:'文字起こしに失敗',retry:'再試行',edit:'編集',play:'聞き直す',del:'削除',stopFirst:'先に聞き取りを止めてください。',checking:'確認中...',keyOk:'キーを確認しました。モデルを{n}個読み込みました。',keyBad:'キーが正しくないか、権限がありません',netErr:'接続エラー',notesEmpty:'話が進むと、要約、議題、結論、タスク、論点がここに自動で整理されます。',summary:'要約',topics:'議題ごとの要点',decisions:'結論',actions:'タスク',debates:'論点と反論',glossary:'人名・用語',people:'話者',suggested:'提案',updated:'{t} 更新',updating:'整理中...',fixed:'{n}か所を直しました。',undo:'元に戻す',copied:'コピーしました。',noRec:'保存された記録はありません。',open:'開く',confirmDel:'本当に削除',lines:'文',decoding:'ファイルを読み込み中...',fileSeg:'{n}個の区間を文字起こし中',fileFail:'このファイルは読み込めません。',rateLimit:'リクエストが多いため待機中...',spkN:'話者 {n}',spkEdit:'話者の名前を変更',spkName:'名前',spkMerge:'ほかの話者と統合',spkNoMerge:'統合しない',apply:'適用',diarizing:'話者を区別中...',
+emptyH:'3ステップで始められます',e1:'<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で無料の Gemini API キーを取得します。',e2:'右上の<b>設定</b>に貼り付けて<b>キーを確認</b>を押します。',e3:'<b>マイク (会場)</b>か<b>タブの音声 (オンライン)</b>を押すと字幕が始まります。両方オンにするとハイブリッド会議も一つの記録になります。',readyH:'準備完了',r1:'<b>マイク (会場)</b>: 教室、対面の会議、自分の声。',r2:'<b>タブの音声 (オンライン)</b>: Web版 Zoom、Google Meet、YouTube などの Chrome タブ。「タブの音声も共有する」を必ずオンに。',r3:'両方オンのときはイヤホンを使うと二重に記録されません。',r4:'録音や動画は<b>ファイルを読み込む</b>で変換できます。',untitled:'無題の記録',online:'オンライン',onsite:'会場',file:'ファイル'},
+zh:{tagline:'实时字幕与AI会议纪要',records:'记录',import:'导入文件',settings:'设置',mic:'麦克风 (现场)',tab:'标签页声音 (线上)',titlePh:'会议标题',newSess:'新记录',tabLines:'字幕',tabNotes:'纪要',transcript:'双语记录',searchPh:'搜索记录',fixWords:'修正听错的词',hearing:'正在听',bigCap:'大字幕',notes:'实时会议纪要',notesNow:'立即整理',copyMd:'复制纪要',privacy:'密钥和记录只保存在本浏览器中，声音和文字只发送给 Google Gemini。',credit:'设计灵感来自 Cicada (wquguru, Apache-2.0)。',close:'关闭 (Esc)',keyLbl:'Gemini API 密钥',checkKey:'检查密钥',saveKey:'在本浏览器中记住密钥 (公用电脑请关闭)',getKey:'获取密钥:',modelLbl:'转写、翻译和说话人模型',nModelLbl:'纪要模型',targetLbl:'主要翻译语言 (纪要也用此语言)',secondLbl:'说的已是主要语言时，翻译成',extraLbl:'同时翻译成 (最多3种)',extraHelp:'每种语言会多一行译文。适合有多语言学生的课堂。',diaLbl:'区分说话人',diaHelp:'Gemini 比较声音并标出是谁在说话。每隔几句会多发一次请求。',vocabLbl:'词表',vocabPh:'常出现的人名和术语，用逗号或换行分隔 (例如 Ball State, EDTE 250, Dr. Cline)',intLbl:'纪要自动整理间隔',off:'关闭',privacyLong:'每次停顿时，录音被切成短片段发送给 Gemini，返回转写和翻译。录音片段只保存在本浏览器 (IndexedDB)，方便点击句子回听。',fixHelp:'在整份记录中一次替换同一个词。加入词表后，之后的转写会写对。',fixFrom:'听成了',fixTo:'正确的词',fixAdd:'同时加入词表',fixGo:'全部修正',
+needKey:'请先在设置中填入 Gemini API 密钥。',noTabAudio:'没有声音。请在共享窗口中选择标签页并打开"同时分享标签页音频"。',permDenied:'权限被拒绝或已取消。',noDisplay:'此浏览器无法获取标签页声音。请使用桌面版 Chrome 或 Edge。',idle:'空闲',listening:'正在听',queue:'排队中',pending:'正在转写...',failed:'转写失败',retry:'重试',edit:'编辑',play:'回听',del:'删除',stopFirst:'请先停止收听。',checking:'检查中...',keyOk:'密钥可用，已载入 {n} 个模型。',keyBad:'密钥无效或没有权限',netErr:'连接错误',notesEmpty:'随着发言进行，摘要、议题、结论、待办和论点会自动整理在这里。',summary:'摘要',topics:'议题要点',decisions:'结论',actions:'待办',debates:'论点与反驳',glossary:'人名与术语',people:'说话人',suggested:'建议',updated:'{t} 更新',updating:'整理中...',fixed:'已修正 {n} 处。',undo:'撤销',copied:'已复制。',noRec:'还没有保存的记录。',open:'打开',confirmDel:'确认删除',lines:'句',decoding:'正在读取文件...',fileSeg:'正在转写 {n} 个片段',fileFail:'无法读取此文件。',rateLimit:'请求过多，正在等待...',spkN:'说话人 {n}',spkEdit:'重命名说话人',spkName:'名字',spkMerge:'合并到其他说话人',spkNoMerge:'不合并',apply:'应用',diarizing:'正在区分说话人...',
+emptyH:'三步即可开始',e1:'在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 获取免费的 Gemini API 密钥。',e2:'粘贴到右上角的<b>设置</b>，点击<b>检查密钥</b>。',e3:'点击<b>麦克风 (现场)</b>或<b>标签页声音 (线上)</b>即可开始字幕。两者都打开，混合会议也记在同一份记录里。',readyH:'准备就绪',r1:'<b>麦克风 (现场)</b>: 教室、线下会议、你自己的声音。',r2:'<b>标签页声音 (线上)</b>: 网页版 Zoom、Google Meet、YouTube 等 Chrome 标签页。务必打开"同时分享标签页音频"。',r3:'两者都打开时请戴耳机，避免同一声音被记录两次。',r4:'录音或视频可用<b>导入文件</b>转写。',untitled:'未命名记录',online:'线上',onsite:'现场',file:'文件'}};
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('sori.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('sori.'+k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem('sori.'+k)}catch{}}};
+const LANGS=[['ko','한국어','Korean'],['en','English','English'],['es','Español','Spanish'],['zh','中文','Chinese (Simplified)'],['ja','日本語','Japanese'],['vi','Tiếng Việt','Vietnamese'],['fr','Français','French'],['de','Deutsch','German'],['pt','Português','Portuguese'],['it','Italiano','Italian'],['ru','Русский','Russian'],['ar','العربية','Arabic'],['hi','हिन्दी','Hindi'],['th','ไทย','Thai'],['id','Bahasa Indonesia','Indonesian'],['tl','Tagalog','Tagalog'],['uk','Українська','Ukrainian'],['sw','Kiswahili','Swahili']];
+const langName=c=>(LANGS.find(l=>l[0]===c)||[c,c,c])[2];
+const browserUI=(navigator.language||'en').slice(0,2);
+const S=Object.assign({saveKey:true,model:'',notesModel:'',models:[],target:'ko',second:'en',extra:[],diarize:true,vocab:'',interval:45,ui:T[browserUI]?browserUI:'en'},LS.get('settings',{}));
+S.key=S.saveKey?LS.get('key',''):'';
+const saveS=()=>{const {key,...rest}=S;LS.set('settings',rest);if(S.saveKey)LS.set('key',S.key);else LS.del('key')};
+const targets=()=>[S.target,...S.extra.filter(x=>x!==S.target)].slice(0,4);
+const t=(k,v={})=>(T[S.ui]?.[k]??T.en[k]??k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
+const SRC={mic:'onsite',tab:'online',file:'file'};
+const trsOf=l=>l.trs||(l.tr?[{lang:'',text:l.tr}]:[]);
+
+let toastTimer;
+function toast(m,act,fn){$('#toastM').textContent=m;const a=$('#toastA');a.hidden=!act;if(act){a.textContent=act;a.onclick=()=>{fn();$('#toast').style.display='none'}}$('#toast').style.display='flex';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').style.display='none',act?7000:4000)}
+
+let db=null;
+const idbReady=new Promise(res=>{try{const r=indexedDB.open('sorinote',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('sessions',{keyPath:'id'});d.createObjectStore('audio')};r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch{res()}});
+function tx(store,mode,fn){return new Promise(res=>{if(!db)return res(null);try{const x=db.transaction(store,mode);const req=fn(x.objectStore(store));x.oncomplete=()=>res(req&&req.result);x.onerror=()=>res(null)}catch{res(null)}})}
+
+const newSession=()=>({id:Date.now().toString(36),title:'',started:Date.now(),lines:[],notes:null,n:0,notesAt:0,speakers:[]});
+let sess=newSession(),audio=new Map(),sources={},t0=null,notesBusy=false,notesSeen=0,undoSnap=null,player=null,saveTimer,diaBusy=false,diaTimer,spkEditing=null;
+function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(!sess.lines.length)return;tx('sessions','readwrite',s=>s.put(sess))},800)}
+
+const fmt=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):String(m).padStart(2,'0'))+':'+String(x).padStart(2,'0')};
+const fmtP=s=>{const m=Math.floor(s/60),x=(s%60).toFixed(1);return String(m).padStart(2,'0')+':'+x.padStart(4,'0')};
+const srtT=s=>{const ms=Math.round(s*1000);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),x=Math.floor(ms%60000/1000),r=ms%1000;return[h,m,x].map(v=>String(v).padStart(2,'0')).join(':')+','+String(r).padStart(3,'0')};
+
+/* Speakers */
+const SPK_COLORS=['#2F6FED','#D9480F','#0B8A7B','#AE3EC9','#C2255C','#5C940D','#1C7ED6','#E67700'];
+const spkNum=id=>parseInt(String(id).replace(/\D/g,''))||0;
+const spkOf=id=>(sess.speakers||[]).find(x=>x.id===id);
+const spkName=id=>{const s=spkOf(id);return s?.name||t('spkN',{n:spkNum(id)})};
+const spkColor=id=>SPK_COLORS[(spkNum(id)-1+80)%8];
+
+/* Gemini */
+const API='https://generativelanguage.googleapis.com/v1beta/';
+const thinkMode={};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function gem(model,parts,schema,temp=0.1){
+  const base={contents:[{role:'user',parts}],generationConfig:{temperature:temp,responseMimeType:'application/json',responseSchema:schema}};
+  const modes=thinkMode[model]?[thinkMode[model]]:['b0','low','none'];
+  for(let attempt=0;attempt<4;attempt++){
+    let retry=false;
+    for(const m of modes){
+      const body=JSON.parse(JSON.stringify(base));
+      if(m==='b0')body.generationConfig.thinkingConfig={thinkingBudget:0};
+      if(m==='low')body.generationConfig.thinkingConfig={thinkingLevel:'low'};
+      let r;
+      try{r=await fetch(API+'models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.key},body:JSON.stringify(body)})}
+      catch(e){const er=new Error(t('netErr'));er.status=0;throw er}
+      if(r.ok){thinkMode[model]=m;const j=await r.json();const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');try{return JSON.parse(txt)}catch{return JSON.parse(txt.replace(/^```(json)?|```$/g,''))}}
+      const body2=await r.text();
+      if(r.status===400&&/think/i.test(body2)&&!thinkMode[model])continue;
+      if(r.status===429||r.status>=500){retry=true;break}
+      let msg=body2;try{msg=JSON.parse(body2).error.message}catch{}
+      const er=new Error(msg);er.status=r.status;throw er;
+    }
+    if(!retry)break;
+    setStatus(t('rateLimit'));await sleep(1500*2**attempt);
+  }
+  const er=new Error('Gemini busy');er.status=429;throw er;
+}
+const queue=[];let running=0;
+function enqueue(fn){queue.push(fn);pump()}
+function pump(){while(running<3&&queue.length){const fn=queue.shift();running++;fn().finally(()=>{running--;pump();setStatus()})}setStatus()}
+
+function rank(id){const v=parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);let s=v*10;if(/flash/.test(id))s+=6;if(/lite/.test(id))s-=3;if(/preview|exp/.test(id))s-=4;if(/pro/.test(id))s-=1;return s}
+async function loadModels(){
+  const msg=$('#keyMsg');msg.textContent=t('checking');msg.style.color='';
+  try{
+    const r=await fetch(API+'models?pageSize=200',{headers:{'x-goog-api-key':S.key}});
+    if(!r.ok){msg.textContent=t('keyBad')+' ('+r.status+')';msg.style.color='var(--live)';return}
+    const j=await r.json();
+    const list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,'')).filter(n=>/^gemini/.test(n)&&!/embed|image|tts|live|native-audio|robotics|computer|aqa|learnlm|veo|imagen|nano/.test(n));
+    list.sort((a,b)=>rank(b)-rank(a));
+    S.models=list;if(!list.includes(S.model))S.model=list[0]||'';if(!list.includes(S.notesModel))S.notesModel=S.model;
+    saveS();fillModels();msg.textContent=t('keyOk',{n:list.length});msg.style.color='var(--mic)';renderEmpty();
+  }catch(e){msg.textContent=t('netErr');msg.style.color='var(--live)'}
+}
+function fillModels(){
+  const list=S.models.length?S.models:['gemini-2.5-flash'];if(!S.model)S.model=list[0];if(!S.notesModel)S.notesModel=S.model;
+  for(const [id,val] of [['#fModel',S.model],['#fNModel',S.notesModel]]){$(id).innerHTML=list.map(m=>`<option ${m===val?'selected':''}>${esc(m)}</option>`).join('')}
+}
+
+/* Audio */
+function makeDown(rate){const r=rate/16000;let frac=0;return inp=>{const n=Math.max(0,Math.floor((inp.length-frac)/r));const out=new Float32Array(n);for(let i=0;i<n;i++){const s=frac+i*r,a=Math.max(0,Math.floor(s)),b=Math.min(inp.length,Math.max(a+1,Math.floor(s+r)));let sum=0;for(let j=a;j<b;j++)sum+=inp[j];out[i]=sum/(b-a)}frac=frac+n*r-inp.length;return out}}
+function makeSegmenter(emit){
+  const F=320;let acc=new Float32Array(0),total=0,floor=0.004,speaking=false,cnt=0,sil=0,pre=[],buf=[],segStart=0;const st={level:0,speaking:false};
+  function cut(cont){let keep=buf;if(sil>12)keep=buf.slice(0,buf.length-(sil-12));const dur=keep.length*0.02;
+    if(dur>=0.7){const pcm=new Float32Array(keep.length*F);keep.forEach((f,i)=>pcm.set(f,i*F));emit(pcm,segStart/16000)}
+    buf=[];sil=0;cnt=0;speaking=!!cont;if(cont)segStart=total+F;st.speaking=speaking}
+  function frame(f){let s=0;for(let i=0;i<F;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/F);st.level=rms;const thr=Math.max(0.008,floor*3);
+    if(!speaking){floor=Math.max(0.001,floor*0.97+Math.min(rms,0.05)*0.03);pre.push(f);if(pre.length>15)pre.shift();
+      if(rms>thr){if(++cnt>=3){speaking=true;st.speaking=true;buf=pre.slice();segStart=total+F-buf.length*F;pre=[];sil=0}}else cnt=0}
+    else{buf.push(f);if(rms<thr*0.8)sil++;else sil=0;const dur=buf.length*0.02;
+      if(sil>=35&&dur>=1.5)cut(false);else if(dur>=14)cut(sil<5)}
+    total+=F}
+  return{st,push(x){const c=new Float32Array(acc.length+x.length);c.set(acc);c.set(x,acc.length);let o=0;while(c.length-o>=F){frame(c.subarray(o,o+F).slice());o+=F}acc=c.slice(o)},flush(){if(speaking&&buf.length)cut(false)}};
+}
+function wavI16(pcm){const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);new Int16Array(b,44).set(pcm);return new Blob([b],{type:'audio/wav'})}
+function wav(f){const p=new Int16Array(f.length);for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));p[i]=s<0?s*0x8000:s*0x7fff}return wavI16(p)}
+const b64=blob=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.readAsDataURL(blob)});
+async function blobOf(n,owner){let b=owner===sess?audio.get(n):null;if(!b){b=await tx('audio','readonly',s=>s.get(owner.id+':'+n));if(b&&owner===sess)audio.set(n,b)}return b}
+async function pcmOf(n,owner){const b=await blobOf(n,owner);if(!b)return null;const ab=await b.arrayBuffer();return new Int16Array(ab,44,(ab.byteLength-44)>>1)}
+const baseSec=()=>sess.lines.reduce((m,l)=>Math.max(m,l.t+l.dur),0);
+const nowSec=()=>(performance.now()-t0)/1000;
+const live=()=>Object.keys(sources).length>0;
+
+async function startSource(kind){
+  if(!S.key){openSet();toast(t('needKey'));return}
+  if(kind==='tab'&&!navigator.mediaDevices?.getDisplayMedia){toast(t('noDisplay'));return}
+  let stream;
+  try{
+    if(kind==='mic')stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    else{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},systemAudio:'include',selfBrowserSurface:'exclude'});
+      if(!stream.getAudioTracks().length){stream.getTracks().forEach(x=>x.stop());toast(t('noTabAudio'));return}}
+  }catch(e){toast(t('permDenied'));return}
+  if(t0==null)t0=performance.now()-baseSec()*1000-(sess.lines.length?1000:0);
+  const ctx=new AudioContext();const node=ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+  const proc=ctx.createScriptProcessor(4096,1,1);const mute=ctx.createGain();mute.gain.value=0;node.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+  const startAt=nowSec();const ds=makeDown(ctx.sampleRate);
+  const seg=makeSegmenter((pcm,st)=>onSegment(kind,pcm,startAt+st));
+  proc.onaudioprocess=e=>seg.push(ds(e.inputBuffer.getChannelData(0)));
+  stream.getTracks().forEach(x=>x.addEventListener('ended',()=>stopSource(kind)));
+  sources[kind]={stream,ctx,seg};
+  if(!sess.notesAt)sess.notesAt=Date.now();
+  updateSrcUI();renderEmpty();
+}
+function stopSource(kind){const s=sources[kind];if(!s)return;delete sources[kind];s.seg.flush();s.stream.getTracks().forEach(x=>x.stop());s.ctx.close().catch(()=>{});
+  if(!live()){t0=null;afterIdle()}updateSrcUI()}
+async function afterIdle(){const owner=sess;while(owner===sess&&!live()&&sess.lines.some(l=>l.st==='pending'))await sleep(1000);if(owner!==sess||live())return;await diarize(true);updateNotes()}
+function updateSrcUI(){$('#sMic').classList.toggle('on',!!sources.mic);$('#sTab').classList.toggle('on',!!sources.tab);setStatus()}
+function setStatus(extra){const on=Object.keys(sources).map(k=>t(SRC[k]));const pend=sess.lines.filter(l=>l.st==='pending').length;
+  $('#status').textContent=extra||((on.length?t('listening')+' · '+on.join(', '):t('idle'))+(pend?' · '+t('queue')+' '+pend:'')+(diaBusy?' · '+t('diarizing'):''))}
+function meters(){for(const [k,id] of [['mic','#sMic'],['tab','#sTab']]){const s=sources[k];$(id+' .meter i').style.width=s?Math.min(100,s.seg.st.level*900)+'%':'0'}
+  $('#hear').classList.toggle('on',Object.values(sources).some(s=>s.seg.st.speaking));requestAnimationFrame(meters)}
+
+function onSegment(kind,pcm,t){
+  const n=++sess.n;const line={n,src:kind,t,dur:pcm.length/16000,text:'',trs:[],lang:'',st:'pending'};
+  let i=sess.lines.length;while(i>0&&sess.lines[i-1].t>t)i--;sess.lines.splice(i,0,line);
+  const blob=wav(pcm);audio.set(n,blob);tx('audio','readwrite',s=>s.put(blob,sess.id+':'+n));
+  insertLine(line);enqueue(()=>transcribe(line,sess));
+}
+const TRS_SCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{lang:{type:'STRING'},text:{type:'STRING'}},required:['lang','text']}};
+function trsRule(){const tg=targets();return `translations: for each of these languages, in this order: ${tg.map(c=>`${langName(c)} (${c})`).join(', ')}, give {lang: code, text: natural, faithful translation}, skipping any language that is the spoken language. If that skips all of them, give one translation into ${langName(S.second)} (${S.second}).`}
+function fixTrs(arr,spoken){const tg=targets();let out=(arr||[]).filter(x=>x&&String(x.text||'').trim()).map(x=>({lang:String(x.lang||'').toLowerCase().slice(0,5),text:String(x.text).trim()}));
+  out=out.filter(x=>x.lang!==spoken||!tg.includes(spoken));out.sort((a,b)=>{const ia=tg.indexOf(a.lang),ib=tg.indexOf(b.lang);return(ia<0?9:ia)-(ib<0?9:ib)});return out}
+async function transcribe(line,owner){
+  const blob=await blobOf(line.n,owner);
+  if(!blob){line.st='err';return}
+  const ctxLines=owner.lines.filter(l=>l.st==='done'&&l.t<line.t).slice(-3).map(l=>l.text).join('\n');
+  const prompt=`You transcribe one short audio clip from a live meeting, class, or broadcast.
+Return JSON with:
+- speech: false if the clip has no intelligible human speech (only noise, music, breathing, silence).
+- text: exactly what is said, in the spoken language and its normal script, with punctuation. Never translate it, never summarize, never add words that are not spoken. If several languages are mixed, keep them as spoken.
+- lang: the main spoken language as a short code (en, ko, es, ja, zh, ...).
+- ${trsRule()}
+${S.vocab.trim()?'Spell these names and terms exactly like this when you hear them: '+S.vocab.replace(/\n+/g,', ')+'\n':''}${ctxLines?'Earlier lines, for context only (do not repeat them):\n'+ctxLines:''}`;
+  try{
+    const r=await gem(S.model,[{text:prompt},{inlineData:{mimeType:'audio/wav',data:await b64(blob)}}],{type:'OBJECT',properties:{speech:{type:'BOOLEAN'},text:{type:'STRING'},lang:{type:'STRING'},translations:TRS_SCHEMA},required:['speech','text','lang','translations']});
+    if(!r.speech||!String(r.text||'').trim()){removeLine(line,owner);return}
+    const lang=(r.lang||'').toLowerCase().slice(0,5);
+    Object.assign(line,{text:r.text.trim(),lang,trs:fixTrs(r.translations,lang),st:'done'});delete line.tr;
+  }catch(e){line.st='err';line.errMsg=e.status===400||e.status===403?t('keyBad')+': '+e.message:e.message}
+  if(owner===sess){updateLine(line);if(line.st==='done'){showCap(line);scheduleDiarize()}save()}
+}
+function removeLine(line,owner){const i=owner.lines.indexOf(line);if(i>=0)owner.lines.splice(i,1);tx('audio','readwrite',s=>s.delete(owner.id+':'+line.n));if(owner===sess){audio.delete(line.n);document.getElementById('L'+line.n)?.remove();renderEmpty();save()}}
+
+/* Speaker diarization */
+function scheduleDiarize(){clearTimeout(diaTimer);diaTimer=setTimeout(()=>diarize(false),2500)}
+async function diarize(force){
+  if(!S.diarize||!S.key)return;
+  if(diaBusy){if(force){while(diaBusy)await sleep(500)}else return}
+  const owner=sess;
+  for(let round=0;round<12;round++){
+    const todo=owner.lines.filter(l=>l.st==='done'&&!l.spk&&!l.spkTried);
+    if(!todo.length||(!force&&todo.length<4))break;
+    diaBusy=true;if(owner===sess)setStatus();
+    try{
+      const batch=[];let secs=0;for(const l of todo){if(batch.length&&(secs+l.dur>150||batch.length>=18))break;batch.push(l);secs+=l.dur}
+      const parts=[],table=[],gap=new Int16Array(9600);let off=0;
+      owner.speakers=owner.speakers||[];
+      const refs=owner.speakers.filter(s=>s.ref).slice(0,8);
+      for(const s of refs){const p=await pcmOf(s.ref,owner);if(!p)continue;const c=p.subarray(0,16000*5);table.push(`${fmtP(off)} to ${fmtP(off+c.length/16000)}: REFERENCE voice of ${s.id}${s.name?' ('+s.name+')':''}`);parts.push(c,gap);off+=c.length/16000+0.6}
+      const clips=[];
+      for(const l of batch){const p=await pcmOf(l.n,owner);if(!p){l.spkTried=true;continue}table.push(`${fmtP(off)} to ${fmtP(off+p.length/16000)}: clip L${l.n}: "${l.text.slice(0,90).replace(/"/g,"'")}"`);clips.push(l);parts.push(p,gap);off+=p.length/16000+0.6}
+      if(!clips.length)continue;
+      const all=new Int16Array(parts.reduce((a,p)=>a+p.length,0));let o=0;for(const p of parts){all.set(p,o);o+=p.length}
+      const next=owner.speakers.reduce((m,s)=>Math.max(m,spkNum(s.id)),0)+1;
+      const prompt=`This audio contains ${refs.length?'reference voices of already known speakers, then ':''}short clips from one meeting, separated by short silences. Timeline:
+${table.join('\n')}
+
+Decide who speaks in each clip, judging by the voice (timbre, pitch, accent, speaking style), not by the words.
+- If a clip's voice matches a REFERENCE voice, use that speaker's id.
+- Otherwise use new ids starting at S${next} (S${next}, S${next+1}, ...). Clips with the same new voice share one id. Do not split one person into several ids.
+- If a clip has several voices, choose the one who speaks most.
+- speakers: every id you used, with name only when the speech clearly reveals that person's name (they introduce themselves, or they answer right after being called by name). Otherwise name is "". Known: ${owner.speakers.map(s=>s.id+(s.name?'='+s.name:'')).join(', ')||'none'}.`;
+      const r=await gem(S.model,[{text:prompt},{inlineData:{mimeType:'audio/wav',data:await b64(wavI16(all))}}],{type:'OBJECT',properties:{assignments:{type:'ARRAY',items:{type:'OBJECT',properties:{line:{type:'INTEGER'},speaker:{type:'STRING'}},required:['line','speaker']}},speakers:{type:'ARRAY',items:{type:'OBJECT',properties:{id:{type:'STRING'},name:{type:'STRING'}},required:['id','name']}}},required:['assignments','speakers']});
+      const norm=x=>{const m=String(x||'').match(/\d+/);return m?'S'+(+m[0]):''};
+      for(const a of r.assignments||[]){const l=clips.find(x=>x.n===+a.line);const id=norm(a.speaker);if(!l||!id)continue;l.spk=id;
+        let s=owner.speakers.find(x=>x.id===id);if(!s){s={id,name:'',ref:null,refDur:0};owner.speakers.push(s)}
+        if(!s.ref||(s.refDur<3&&l.dur>s.refDur)){s.ref=l.n;s.refDur=l.dur}}
+      for(const sp of r.speakers||[]){const s=owner.speakers.find(x=>x.id===norm(sp.id));if(s&&sp.name&&!s.locked)s.name=String(sp.name).trim().slice(0,40)}
+      clips.forEach(l=>{if(!l.spk)l.spkTried=true});
+      owner.speakers.sort((a,b)=>spkNum(a.id)-spkNum(b.id));
+      if(owner===sess){renderLines();renderNotes();save()}
+    }catch(e){batchFail(todo);if(e.status===400||e.status===403){diaBusy=false;break}}
+    diaBusy=false;if(owner===sess)setStatus();
+  }
+  diaBusy=false;
+}
+function batchFail(todo){todo.slice(0,18).forEach(l=>l.spkTried=true)}
+function openSpk(id){spkEditing=id;const s=spkOf(id);$('#fSpkName').value=s?.name||'';
+  $('#fSpkMerge').innerHTML=`<option value="">${t('spkNoMerge')}</option>`+sess.speakers.filter(x=>x.id!==id).map(x=>`<option value="${esc(x.id)}">${esc(spkName(x.id))}</option>`).join('');
+  $('#dSpk').showModal();$('#fSpkName').focus()}
+$('#bSpkGo').onclick=()=>{const id=spkEditing,s=spkOf(id);if(!s)return;const into=$('#fSpkMerge').value;
+  if(into){sess.lines.forEach(l=>{if(l.spk===id)l.spk=into});sess.speakers=sess.speakers.filter(x=>x.id!==id)}
+  else{s.name=$('#fSpkName').value.trim().slice(0,40);s.locked=true}
+  $('#dSpk').close();renderLines();renderNotes();save()};
+
+/* Lines UI */
+const hl=(s,q)=>{const e=esc(s);if(!q)return e;const qq=esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return e.replace(new RegExp(qq,'gi'),m=>'<mark>'+m+'</mark>')};
+function lineHTML(l){const q=$('#q').value.trim();const trs=trsOf(l);const multi=trs.length>1;
+  const body=l.st==='pending'?`<p class="o pend">${t('pending')}</p>`:l.st==='err'?`<p class="err">${t('failed')}: ${esc(l.errMsg||'')}</p>`:`<p class="o">${hl(l.text,q)}</p>${trs.map(x=>`<p class="t" ${x.lang?`lang="${esc(x.lang)}"`:''}>${multi&&x.lang?`<span class="lg">${esc(x.lang.toUpperCase())}</span>`:''}${hl(x.text,q)}</p>`).join('')}`;
+  const acts=l.st==='err'?`<button class="sbtn" data-a="retry">${t('retry')}</button>`:l.st==='done'?`<button class="ib" data-a="edit" title="${t('edit')}" aria-label="${t('edit')}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`:'';
+  const spk=l.spk&&spkOf(l.spk)?`<button class="spk" data-a="spk" style="--c:${spkColor(l.spk)}" title="${t('spkEdit')}">${esc(spkName(l.spk))}</button>`:'';
+  return `<div class="meta"><button class="tm" data-a="play" title="${t('play')}">▶ ${fmt(l.t)}</button><span class="chip ${l.src}">${t(SRC[l.src])}</span>${spk}</div><div class="tx">${body}</div><div class="lact">${acts}<button class="ib" data-a="del" title="${t('del')}" aria-label="${t('del')}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`}
+function lineEl(l){const d=document.createElement('div');d.className='ln';d.id='L'+l.n;d.dataset.n=l.n;d.innerHTML=lineHTML(l);return d}
+function matches(l){const q=$('#q').value.trim().toLowerCase();return!q||(l.text+' '+trsOf(l).map(x=>x.text).join(' ')+' '+(l.spk?spkName(l.spk):'')).toLowerCase().includes(q)}
+function insertLine(l){$('#lines .empty')?.remove();const box=$('#lines');const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  const i=sess.lines.indexOf(l);const next=sess.lines[i+1]&&document.getElementById('L'+sess.lines[i+1].n);const el=lineEl(l);box.insertBefore(el,next||null);if(atBottom)box.scrollTop=box.scrollHeight}
+function updateLine(l){const el=document.getElementById('L'+l.n);if(el){el.innerHTML=lineHTML(l);el.hidden=!matches(l)}setStatus()}
+function renderLines(){const box=$('#lines');const st=box.scrollTop,atBottom=box.scrollHeight-st-box.clientHeight<80;box.innerHTML='';sess.lines.forEach(l=>{const el=lineEl(l);el.hidden=!matches(l);box.appendChild(el)});box.scrollTop=atBottom?box.scrollHeight:st;renderEmpty();const last=sess.lines.filter(x=>x.st==='done').at(-1);if(last)showCap(last)}
+function renderEmpty(){const box=$('#lines');if(sess.lines.length){box.querySelector('.empty')?.remove();return}
+  const w='<div class="wave">'+[0,.15,.3,.45,.6,.75,.9,1.05].map(d=>`<i style="height:${20+Math.round(Math.sin(d*3)*10+14)}px;animation-delay:${d}s"></i>`).join('')+'</div>';
+  box.innerHTML=`<div class="empty">${w}${S.key?`<h4>${t('readyH')}</h4><ul>${['r1','r2','r3','r4'].map(k=>`<li>${t(k)}</li>`).join('')}</ul>`:`<h4>${t('emptyH')}</h4><ol>${['e1','e2','e3'].map(k=>`<li>${t(k)}</li>`).join('')}</ol>`}</div>`}
+function showCap(l){const latest=sess.lines.filter(x=>x.st==='done').at(-1);if(latest!==l)return;const trs=trsOf(l);
+  $('#capO').textContent=(l.spk?spkName(l.spk)+': ':'')+l.text;$('#capT').textContent=trs[0]?.text||'';$('#capT2').textContent=trs.slice(1).map(x=>x.text).join('  /  ');
+  $('#bigS').textContent=l.spk?spkName(l.spk):'';$('#bigO').textContent=l.text;$('#bigT').textContent=trs[0]?.text||'';
+  $('#bigT2').innerHTML=trs.slice(1).map(x=>`<p class="bt2">${esc(x.text)}</p>`).join('')}
+async function playLine(l){if(player){player.pause();document.querySelector('.ln.play')?.classList.remove('play')}
+  const blob=await blobOf(l.n,sess);if(!blob)return;
+  const url=URL.createObjectURL(blob);player=new Audio(url);const el=document.getElementById('L'+l.n);el?.classList.add('play');
+  player.onended=()=>{el?.classList.remove('play');URL.revokeObjectURL(url);const i=sess.lines.indexOf(l);const nx=sess.lines[i+1];if(nx&&nx.t-(l.t+l.dur)<2&&player?.src===url)playLine(nx)};
+  try{await player.play()}catch{}}
+function editLine(l,el){const o=el.querySelector('.o');o.contentEditable='true';o.textContent=l.text;o.focus();
+  const done=async ok=>{o.contentEditable='false';o.onblur=o.onkeydown=null;const v=o.textContent.trim();if(!ok||!v||v===l.text){updateLine(l);return}
+    l.text=v;l.trs=[{lang:'',text:'…'}];delete l.tr;updateLine(l);save();
+    try{const r=await gem(S.model,[{text:`The spoken language is ${langName(l.lang)||'unknown'} (${l.lang}). Return JSON with ${trsRule()}\n\nText:\n${v}`}],{type:'OBJECT',properties:{translations:TRS_SCHEMA},required:['translations']});l.trs=fixTrs(r.translations,l.lang)}catch{l.trs=[]}
+    updateLine(l);save()};
+  o.onblur=()=>done(true);o.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();o.blur()}if(e.key==='Escape'){o.onblur=null;done(false)}}}
+function jump(n){const el=document.getElementById('L'+n);if(!el)return;$('#main').dataset.view='lines';syncTabs();el.hidden=false;el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+
+/* Notes */
+const NS={type:'OBJECT',properties:{
+  title:{type:'STRING'},summary:{type:'STRING'},
+  topics:{type:'ARRAY',items:{type:'OBJECT',properties:{topic:{type:'STRING'},points:{type:'ARRAY',items:{type:'STRING'}},refs:{type:'ARRAY',items:{type:'INTEGER'}}},required:['topic','points']}},
+  decisions:{type:'ARRAY',items:{type:'OBJECT',properties:{text:{type:'STRING'},refs:{type:'ARRAY',items:{type:'INTEGER'}}},required:['text']}},
+  actions:{type:'ARRAY',items:{type:'OBJECT',properties:{task:{type:'STRING'},owner:{type:'STRING'},due:{type:'STRING'},refs:{type:'ARRAY',items:{type:'INTEGER'}}},required:['task']}},
+  debates:{type:'ARRAY',items:{type:'OBJECT',properties:{claim:{type:'STRING'},by:{type:'STRING'},counter:{type:'STRING'},counterSuggested:{type:'BOOLEAN'},refs:{type:'ARRAY',items:{type:'INTEGER'}}},required:['claim']}},
+  glossary:{type:'ARRAY',items:{type:'OBJECT',properties:{term:{type:'STRING'},note:{type:'STRING'}},required:['term']}}},
+  required:['title','summary','topics','decisions','actions','debates','glossary']};
+async function updateNotes(){
+  const done=sess.lines.filter(l=>l.st==='done');if(!done.length||notesBusy||!S.key)return;
+  notesBusy=true;$('#nUpd').textContent=t('updating');const owner=sess;
+  const tr=done.map(l=>`L${l.n} [${fmt(l.t)}] (${l.src==='tab'?'online':l.src==='mic'?'room':'file'}${l.spk?', '+spkName(l.spk):''}) ${l.text}`).join('\n');
+  const prompt=`You keep live, structured notes for a meeting, class, or broadcast. Write every field in ${langName(S.target)}.
+Rules: use only what was said; never invent facts, owners, or dates (leave owner/due empty if unknown). Speaker labels in parentheses tell who said each line; use real names when known. refs are the L numbers of the lines that support each item. Keep earlier items stable and refine them as the conversation goes on. Empty arrays are fine.
+- title: a short, specific title for the session.
+- summary: 2 to 4 sentences.
+- topics: agenda topics with their key points.
+- decisions: conclusions or agreements actually reached.
+- actions: tasks someone committed to, with owner and due if said.
+- debates: the main claims or positions argued (by = who argued it, if known); counter = the counterpoint actually raised, or if none was raised, one strong counterpoint worth considering with counterSuggested=true.
+- glossary: people, names, and special terms, with a short note.
+${S.vocab.trim()?'Correct spellings: '+S.vocab.replace(/\n+/g,', ')+'\n':''}${owner.notes?'Previous notes (update them):\n'+JSON.stringify(owner.notes)+'\n':''}
+Transcript:
+${tr}`;
+  try{const r=await gem(S.notesModel||S.model,[{text:prompt}],NS,0.3);owner.notes=r;owner.notesAt=Date.now();if(owner===sess)notesSeen=done.length;
+    if(owner===sess){if(!sess.title&&r.title){sess.title=r.title;$('#title').value=r.title}renderNotes();save()}else tx('sessions','readwrite',s=>s.put(owner))}
+  catch(e){if(owner===sess)toast(e.message)}
+  notesBusy=false;if(owner===sess)renderNotes()}
+const refs=a=>(a||[]).filter(n=>sess.lines.some(l=>l.n===n)).map(n=>`<button class="ref" data-ref="${+n}">#${+n}</button>`).join('');
+function renderNotes(){const N=sess.notes,box=$('#notes');let h='';
+  const sp=(sess.speakers||[]).filter(s=>sess.lines.some(l=>l.spk===s.id));
+  if(sp.length)h+=`<h3>${t('people')}</h3><div class="people">${sp.map(s=>`<button class="spk" data-spk="${esc(s.id)}" style="--c:${spkColor(s.id)};max-width:none">${esc(spkName(s.id))} · ${sess.lines.filter(l=>l.spk===s.id).length}</button>`).join('')}</div>`;
+  if(!N){box.innerHTML=h+`<p class="empty" style="padding:18px 0">${t('notesEmpty')}</p>`;$('#nUpd').textContent=notesBusy?t('updating'):'';return}
+  if(N.summary)h+=`<h3>${t('summary')}</h3><p>${esc(N.summary)}</p>`;
+  if(N.topics?.length)h+=`<h3>${t('topics')}</h3>`+N.topics.map(x=>`<p class="topic">${esc(x.topic)}${refs(x.refs)}</p><ul>${(x.points||[]).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`).join('');
+  if(N.decisions?.length)h+=`<h3>${t('decisions')}</h3><ul>${N.decisions.map(x=>`<li>${esc(x.text)}${refs(x.refs)}</li>`).join('')}</ul>`;
+  if(N.actions?.length)h+=`<h3>${t('actions')}</h3><ul>${N.actions.map(x=>`<li>${esc(x.task)} ${x.owner||x.due?`<span class="who">(${esc([x.owner,x.due].filter(Boolean).join(', '))})</span>`:''}${refs(x.refs)}</li>`).join('')}</ul>`;
+  if(N.debates?.length)h+=`<h3>${t('debates')}</h3>`+N.debates.map(x=>`<div class="debate"><div>${esc(x.claim)}${x.by?` <span class="who">(${esc(x.by)})</span>`:''}${refs(x.refs)}</div>${x.counter?`<div class="cn">↳ ${esc(x.counter)}${x.counterSuggested?`<span class="sug">${t('suggested')}</span>`:''}</div>`:''}</div>`).join('');
+  if(N.glossary?.length)h+=`<h3>${t('glossary')}</h3><ul>${N.glossary.map(x=>`<li><b>${esc(x.term)}</b>${x.note?' · '+esc(x.note):''}</li>`).join('')}</ul>`;
+  box.innerHTML=h;$('#nUpd').textContent=notesBusy?t('updating'):sess.notesAt?t('updated',{t:new Date(sess.notesAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}):''}
+setInterval(()=>{if(!live()||!S.interval)return;const done=sess.lines.filter(l=>l.st==='done').length;if(done-notesSeen>=2&&Date.now()-sess.notesAt>S.interval*1000)updateNotes()},5000);
+
+/* Export */
+const who=l=>l.spk&&spkOf(l.spk)?spkName(l.spk):t(SRC[l.src]);
+function toMd(){const N=sess.notes||{},L=[];const ttl=sess.title||t('untitled');L.push('# '+ttl,'',new Date(sess.started).toLocaleString(),'');
+  const sp=(sess.speakers||[]).filter(s=>sess.lines.some(l=>l.spk===s.id));if(sp.length)L.push('**'+t('people')+':** '+sp.map(s=>spkName(s.id)).join(', '),'');
+  if(N.summary)L.push('## '+t('summary'),'',N.summary,'');
+  if(N.topics?.length){L.push('## '+t('topics'),'');N.topics.forEach(x=>{L.push('### '+x.topic);(x.points||[]).forEach(p=>L.push('- '+p));L.push('')})}
+  if(N.decisions?.length){L.push('## '+t('decisions'),'');N.decisions.forEach(x=>L.push('- '+x.text));L.push('')}
+  if(N.actions?.length){L.push('## '+t('actions'),'');N.actions.forEach(x=>L.push('- [ ] '+x.task+(x.owner||x.due?' ('+[x.owner,x.due].filter(Boolean).join(', ')+')':'')));L.push('')}
+  if(N.debates?.length){L.push('## '+t('debates'),'');N.debates.forEach(x=>{L.push('- '+x.claim+(x.by?' ('+x.by+')':''));if(x.counter)L.push('  - '+x.counter+(x.counterSuggested?' ('+t('suggested')+')':''))});L.push('')}
+  if(N.glossary?.length){L.push('## '+t('glossary'),'');N.glossary.forEach(x=>L.push('- **'+x.term+'**'+(x.note?': '+x.note:'')));L.push('')}
+  L.push('## '+t('transcript'),'');sess.lines.filter(l=>l.st==='done').forEach(l=>{L.push(`**[${fmt(l.t)}] ${who(l)}** ${l.text}`);trsOf(l).forEach(x=>L.push('> '+(x.lang&&trsOf(l).length>1?x.lang.toUpperCase()+': ':'')+x.text));L.push('')});return L.join('\n')}
+const toSrt=()=>sess.lines.filter(l=>l.st==='done').map((l,i)=>`${i+1}\n${srtT(l.t)} --> ${srtT(l.t+l.dur)}\n${l.spk?spkName(l.spk)+': ':''}${l.text}${trsOf(l).map(x=>'\n'+x.text).join('')}\n`).join('\n');
+const toTxt=()=>sess.lines.filter(l=>l.st==='done').map(l=>`[${fmt(l.t)}] ${who(l)}: ${l.text}${trsOf(l).map(x=>'\n    '+x.text).join('')}`).join('\n');
+function download(txt,ext,type){const name=(sess.title||'sorinote').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60)||'sorinote';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name+'.'+ext;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+
+/* File import */
+async function importFile(f){
+  if(!S.key){openSet();toast(t('needKey'));return}if(live()){toast(t('stopFirst'));return}
+  setStatus(t('decoding'));
+  try{const buf=await f.arrayBuffer();const ac=new AudioContext();const dec=await ac.decodeAudioData(buf);ac.close();
+    const off=new OfflineAudioContext(1,Math.ceil(dec.duration*16000),16000);const s=off.createBufferSource();s.buffer=dec;s.connect(off.destination);s.start();const out=(await off.startRendering()).getChannelData(0);
+    startNew();sess.title=f.name.replace(/\.[^.]+$/,'');$('#title').value=sess.title;
+    let count=0;const seg=makeSegmenter((pcm,st)=>{count++;onSegment('file',pcm,st)});
+    for(let i=0;i<out.length;i+=16000*5){seg.push(out.subarray(i,i+16000*5))}seg.flush();
+    toast(t('fileSeg',{n:count}));afterIdle();
+  }catch(e){toast(t('fileFail'));setStatus()}
+}
+
+/* Records */
+function startNew(){if(live()){toast(t('stopFirst'));return false}sess=newSession();audio=new Map();notesSeen=0;$('#title').value='';['#capO','#capT','#capT2'].forEach(s=>$(s).textContent='');renderLines();renderNotes();setStatus();return true}
+async function openRecs(){await idbReady;const all=(await tx('sessions','readonly',s=>s.getAll()))||[];all.sort((a,b)=>b.started-a.started);
+  $('#recList').innerHTML=all.length?all.map(r=>`<div class="rec" data-id="${esc(r.id)}"><div class="rt"><b>${esc(r.title||t('untitled'))}</b><span>${esc(new Date(r.started).toLocaleString())} · ${r.lines.length} ${t('lines')}</span></div><button class="sbtn" data-a="open">${t('open')}</button><button class="sbtn" data-a="del">${t('del')}</button></div>`).join(''):`<p class="small">${t('noRec')}</p>`;
+  $('#dRecs').showModal()}
+$('#recList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=b.closest('.rec').dataset.id;
+  if(b.dataset.a==='open'){if(live()){toast(t('stopFirst'));return}const r=await tx('sessions','readonly',s=>s.get(id));if(!r)return;r.speakers=r.speakers||[];sess=r;audio=new Map();notesSeen=r.lines.filter(l=>l.st==='done').length;$('#title').value=r.title||'';renderLines();renderNotes();const last=r.lines.filter(l=>l.st==='done').at(-1);if(last)showCap(last);else['#capO','#capT','#capT2'].forEach(s=>$(s).textContent='');$('#dRecs').close();setStatus()}
+  if(b.dataset.a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent=t('confirmDel');b.style.color='var(--live)';return}
+    await tx('sessions','readwrite',s=>s.delete(id));await tx('audio','readwrite',s=>s.delete(IDBKeyRange.bound(id+':',id+':￿')));if(sess.id===id)startNew();openRecs()}};
+
+/* Settings */
+function fillLangs(){const opts=v=>LANGS.map(l=>`<option value="${l[0]}" ${l[0]===v?'selected':''}>${l[1]}</option>`).join('');$('#fTarget').innerHTML=opts(S.target);$('#fSecond').innerHTML=opts(S.second);
+  $('#fExtra').innerHTML=LANGS.filter(l=>l[0]!==S.target).map(l=>`<label><input type="checkbox" value="${l[0]}" ${S.extra.includes(l[0])?'checked':''}>${l[1]}</label>`).join('')}
+function openSet(){$('#fKey').value=S.key;$('#fSave').checked=S.saveKey;$('#fDia').checked=S.diarize;$('#fVocab').value=S.vocab;$('#fInt').value=String(S.interval);fillLangs();fillModels();$('#keyMsg').textContent='';$('#dSet').showModal()}
+$('#fKey').onchange=()=>{S.key=$('#fKey').value.trim();saveS();renderEmpty()};
+$('#bCheck').onclick=()=>{S.key=$('#fKey').value.trim();saveS();if(S.key)loadModels()};
+$('#fSave').onchange=()=>{S.saveKey=$('#fSave').checked;saveS()};
+$('#fDia').onchange=()=>{S.diarize=$('#fDia').checked;saveS();if(S.diarize)scheduleDiarize()};
+$('#fModel').onchange=()=>{S.model=$('#fModel').value;saveS()};
+$('#fNModel').onchange=()=>{S.notesModel=$('#fNModel').value;saveS()};
+$('#fTarget').onchange=()=>{S.target=$('#fTarget').value;S.extra=S.extra.filter(x=>x!==S.target);if(S.second===S.target)S.second=S.target==='en'?'ko':'en';fillLangs();saveS()};
+$('#fSecond').onchange=()=>{S.second=$('#fSecond').value;saveS()};
+$('#fExtra').onchange=e=>{const v=e.target.value;if(e.target.checked){if(S.extra.length>=3){e.target.checked=false;return}S.extra.push(v)}else S.extra=S.extra.filter(x=>x!==v);saveS()};
+$('#fVocab').oninput=()=>{S.vocab=$('#fVocab').value;saveS()};
+$('#fInt').onchange=()=>{S.interval=+$('#fInt').value;saveS()};
+
+function applyUI(){document.documentElement.lang=S.ui;document.querySelectorAll('[data-t]').forEach(e=>e.innerHTML=t(e.dataset.t));document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=t(e.dataset.tp));$('#selLang').value=S.ui;renderLines();renderNotes();setStatus();if($('#dSet').open)fillLangs()}
+function syncTabs(){const v=$('#main').dataset.view;$('#tvL').setAttribute('aria-selected',v==='lines');$('#tvN').setAttribute('aria-selected',v==='notes')}
+
+/* Events */
+$('#sMic').onclick=()=>sources.mic?stopSource('mic'):startSource('mic');
+$('#sTab').onclick=()=>sources.tab?stopSource('tab'):startSource('tab');
+$('#bSet').onclick=openSet;$('#bRecs').onclick=openRecs;
+$('#bImport').onclick=()=>$('#fileIn').click();$('#fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
+$('#selLang').onchange=()=>{S.ui=$('#selLang').value;saveS();applyUI()};
+$('#bNew').onclick=startNew;
+$('#title').oninput=()=>{sess.title=$('#title').value;save()};
+$('#q').oninput=()=>renderLines();
+$('#bNotes').onclick=async()=>{await diarize(true);updateNotes()};
+$('#tvL').onclick=()=>{$('#main').dataset.view='lines';syncTabs()};$('#tvN').onclick=()=>{$('#main').dataset.view='notes';syncTabs()};
+$('#lines').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const el=b.closest('.ln');const l=sess.lines.find(x=>x.n===+el.dataset.n);if(!l)return;
+  if(b.dataset.a==='play')playLine(l);if(b.dataset.a==='edit')editLine(l,el);if(b.dataset.a==='del')removeLine(l,sess);if(b.dataset.a==='spk')openSpk(l.spk);
+  if(b.dataset.a==='retry'){l.st='pending';updateLine(l);enqueue(()=>transcribe(l,sess))}};
+$('#notes').onclick=e=>{const b=e.target.closest('[data-ref]');if(b)jump(+b.dataset.ref);const s=e.target.closest('[data-spk]');if(s)openSpk(s.dataset.spk)};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('#bFix').onclick=()=>{$('#fFrom').value=window.getSelection().toString().trim().slice(0,60);$('#fTo').value='';$('#dFix').showModal()};
+$('#bFixGo').onclick=()=>{const from=$('#fFrom').value.trim(),to=$('#fTo').value.trim();if(!from)return;
+  undoSnap={lines:JSON.parse(JSON.stringify(sess.lines)),vocab:S.vocab};const re=new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');let n=0;const rep=s=>String(s||'').replace(re,()=>{n++;return to});
+  sess.lines.forEach(l=>{l.text=rep(l.text);if(l.trs)l.trs.forEach(x=>x.text=rep(x.text));if(l.tr)l.tr=rep(l.tr)});
+  if($('#fAddV').checked&&to&&!S.vocab.split(/[,\n]/).map(s=>s.trim()).includes(to)){S.vocab=(S.vocab.trim()?S.vocab.trim()+', ':'')+to;saveS()}
+  $('#dFix').close();renderLines();save();toast(t('fixed',{n}),t('undo'),()=>{sess.lines=undoSnap.lines;S.vocab=undoSnap.vocab;saveS();renderLines();save()})};
+$('#eMd').onclick=()=>download(toMd(),'md','text/markdown');$('#eSrt').onclick=()=>download(toSrt(),'srt','text/plain');$('#eTxt').onclick=()=>download(toTxt(),'txt','text/plain');
+$('#eCopy').onclick=async()=>{try{await navigator.clipboard.writeText(toMd());toast(t('copied'))}catch{toast('Clipboard blocked')}};
+$('#bBig').onclick=()=>{$('#big').classList.add('on');try{$('#big').requestFullscreen?.()}catch{}};
+const closeBig=()=>{$('#big').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
+$('#bigX').onclick=closeBig;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#big').classList.contains('on'))closeBig()});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)$('#big').classList.remove('on')});
+window.addEventListener('beforeunload',e=>{if(live()||sess.lines.some(l=>l.st==='pending')){e.preventDefault();e.returnValue=''}});
+if(!navigator.mediaDevices?.getDisplayMedia)$('#sTab').style.display='none';
+
+fillModels();applyUI();requestAnimationFrame(meters);
+}
+</script>
+</body>
+</html>
